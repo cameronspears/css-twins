@@ -72,15 +72,22 @@ const SAMPLE = `/* @file styles/tokens.css */
 }
 `;
 
-const MARKER = /^\/\*\s*@file\s+(\S+)\s*\*\/\s*$/m;
+const MARKER = /^\/\*[ \t]*@file[ \t]+(\S+)[ \t]*\*\/[ \t]*(?:\n|$)/gm;
+type EditorSource = Source & { start: number };
 
-/** Splits the editor text into files at each `/* @file name.css *\/` line. */
-function toSources(text: string): Source[] {
-  const parts = text.split(new RegExp(MARKER.source, 'gm'));
-  // split() with a capture group gives [before, name, body, name, body, ...].
-  const sources: Source[] = [];
-  if (parts[0]!.trim()) sources.push({ file: 'input.css', css: parts[0]! });
-  for (let i = 1; i < parts.length; i += 2) sources.push({ file: parts[i]!, css: parts[i + 1] ?? '' });
+// Line 1 of each file starts just after its marker in the editor.
+function toSources(text: string): EditorSource[] {
+  const sources: EditorSource[] = [];
+  let start = 0;
+  let file = 'input.css';
+  for (const marker of text.matchAll(MARKER)) {
+    const css = text.slice(start, marker.index);
+    if (start || css.trim()) sources.push({ file, css, start });
+    file = marker[1]!;
+    start = marker.index + marker[0].length;
+  }
+  const css = text.slice(start);
+  if (start || css.trim()) sources.push({ file, css, start });
   return sources;
 }
 
@@ -102,15 +109,15 @@ function group(cluster: Cluster) {
   return `<h3>${escape(cluster.family)}, ${percent(cluster.similarity)} alike</h3><ul>${members}</ul>${use}`;
 }
 
-const list = (values: ValueCount[], flagged = new Set<string>(), note = '') =>
+const list = (values: ValueCount[], notes = new Map<string, string>()) =>
   `<ul>${values
     .map(
       ({ value, count }) =>
-        `<li><code>${escape(value)}</code> ×${count}${flagged.has(value) ? `, ${note}` : ''}</li>`
+        `<li><code>${escape(value)}</code> ×${count}${notes.get(value) ?? ''}</li>`
     )
     .join('')}</ul>`;
 
-function render(report: Report) {
+function render(report: Report, files: EditorSource[]) {
   const { scorecard: score, timing, states } = report;
   const summary = [
     howMany(score.componentCopies, 'component copy', 'component copies'),
@@ -129,8 +136,17 @@ function render(report: Report) {
     sections.push(`<p class="muted">No twins found. Try copying a rule and changing a value by a pixel.</p>`);
   }
   if (timing.durations.length) {
-    const stray = new Set(timing.stray.map(({ value }) => value));
-    sections.push(`<h2>Timings</h2>${list(timing.durations, stray, 'used once')}`);
+    // Without a timing scale, each flagged duration has exactly one use.
+    const notes = new Map<string, string>();
+    for (const { value, file, line, column } of timing.straySources ?? []) {
+      const matches = files.filter((source) => source.file === file);
+      const label = `${escape(file)}:${line}`;
+      const link = matches.length === 1
+        ? `<button type="button" value="${escape(value)}" data-start="${matches[0]!.start}" data-line="${line}" data-column="${column}">${label}</button>`
+        : label;
+      notes.set(value, `, used once · ${link}`);
+    }
+    sections.push(`<h2>Timings</h2>${list(timing.durations, notes)}`);
   }
   if (timing.easings.length) {
     const similar = timing.similarEasings
@@ -163,7 +179,7 @@ function update() {
       // One unsplit file can't be both the copies and the shared kit.
       ...(sources.length === 1 ? { isShared: () => false } : {}),
     });
-    output.innerHTML = render(report);
+    output.innerHTML = render(report, sources);
   } catch (error) {
     output.innerHTML = `<p class="muted">Can't read that CSS yet: ${escape((error as Error).message)}</p>`;
   }
@@ -172,11 +188,30 @@ function update() {
 let timer: ReturnType<typeof setTimeout> | undefined;
 const later = () => {
   clearTimeout(timer);
+  output.querySelectorAll('button').forEach((button) => { button.disabled = true; });
   timer = setTimeout(update, 200);
 };
 
 editor.value = SAMPLE;
 editor.addEventListener('input', later);
+output.addEventListener('click', (event) => {
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) return;
+  const { start, line, column } = button.dataset;
+  const text = editor.value;
+  let at = Number(start);
+  for (let n = 1; n < Number(line); n++) at = text.indexOf('\n', at) + 1;
+  at += Number(column) - 1;
+  const declaration = text.slice(at).split(/[;}]/, 1)[0]!;
+  const duration = [...declaration.matchAll(/(?<![\w.-])\d*\.?\d+m?s\b/g)].find(([token]) =>
+    parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) === parseFloat(button.value)
+  );
+  if (duration) at += duration.index;
+  editor.focus();
+  editor.setSelectionRange(at, at + (duration?.[0] ?? declaration).length);
+  const row = text.slice(0, at).split('\n').length - 1;
+  editor.scrollTop = row * parseFloat(getComputedStyle(editor).lineHeight) - editor.clientHeight / 2;
+});
 threshold.addEventListener('input', update);
 reset.addEventListener('click', () => {
   editor.value = SAMPLE;
