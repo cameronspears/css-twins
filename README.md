@@ -1,14 +1,25 @@
-# css-twins
+# css-twins is retired
 
-Finds CSS that's almost the same, like a button copied with 2px more padding or a fade-in written
-twice under two names, and tells you which shared class to use instead.
+I stopped maintaining css-twins on December 28, 2026. The hosted demo has closed.
+If you already use css-twins, keep your current version and lockfile.
+The [published versions on npm](https://www.npmjs.com/package/css-twins?activeTab=versions) remain available.
 
-[Demo](https://cameronspears.github.io/css-twins/demo/) (edit the CSS and watch the report change)
+## What css-twins does
 
-Install [css-twins from npm](https://www.npmjs.com/package/css-twins).
+css-twins finds near copies of CSS rules, like a button with 2px more padding
+or a fade-in under two names. It suggests a class the copies can share.
+
+## Install
+
+To install the final release in a new project, run this command.
 
 ```bash
-npm install -D css-twins
+npm install --save-dev --save-exact css-twins@0.2.0
+```
+
+To scan the project, run this command.
+
+```bash
 npx css-twins
 ```
 
