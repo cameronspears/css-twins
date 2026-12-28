@@ -8,7 +8,7 @@ export interface FormatOptions {
   scale?: boolean;
   /** The most groups to show per section. Default 10. */
   limit?: number;
-  /** Colour the output with ANSI codes. Default false. */
+  /** Color the output with ANSI codes. Default false. */
   color?: boolean;
 }
 
@@ -35,7 +35,7 @@ function table(rows: string[][], indent = '  ') {
  * with aligned columns, then a summary.
  *
  * @param report - What `analyze` or `analyzeFiles` returned.
- * @param options - How to word and colour the text. See `FormatOptions`.
+ * @param options - How to word and color the text. See `FormatOptions`.
  * @returns The report as lines of text joined with `\n`.
  */
 export function formatReport(report: Report, options: FormatOptions = {}) {
@@ -82,6 +82,16 @@ export function formatReport(report: Report, options: FormatOptions = {}) {
     lines.push(
       ...counted(timing.durations, ({ value }) => (stray.has(value) ? paint('yellow', why) : ''))
     );
+    lines.push('');
+  }
+
+  const sources = timing.straySources;
+  if (sources?.length) {
+    lines.push(heading('Where to check timings', plural(sources.length, 'declaration')));
+    lines.push(...table(sources.slice(0, limit).map(({ file, line, column, property, value, count }) =>
+      [`${file}:${line}:${column}`, property, value, plural(count, 'use')]
+    )));
+    if (sources.length > limit) lines.push(paint('dim', `  …and ${sources.length - limit} more. Use --json for all.`));
     lines.push('');
   }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+See [where each flagged timing comes from](README.md#find-where-a-timing-comes-from).
+The report shows the file, line, column, and number of uses. If several rules use the same
+variable, the report points to its definition once. Use `--json` for the full list.
+
 ## 0.1.2
 
 Use a full path to a file or folder, or include wildcards in the path. When searches

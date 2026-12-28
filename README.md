@@ -5,10 +5,10 @@ twice under two names, and tells you which shared class to use instead.
 
 [Demo](https://cameronspears.github.io/css-twins/demo/) (edit the CSS and watch the report change)
 
-Install 0.1.2 from [GitHub](https://github.com/cameronspears/css-twins/releases/tag/v0.1.2).
+Install 0.2.0 from [GitHub](https://github.com/cameronspears/css-twins/releases/tag/v0.2.0).
 
 ```bash
-npm install -D https://github.com/cameronspears/css-twins/releases/download/v0.1.2/css-twins-0.1.2.tgz
+npm install -D https://github.com/cameronspears/css-twins/releases/download/v0.2.0/css-twins-0.2.0.tgz
 npx css-twins
 ```
 
@@ -52,6 +52,10 @@ Timings  4 in use, 2 used once
   150ms   ×2
   160ms   ×1   used once
   350ms   ×1   used once
+
+Where to check timings  2 declarations
+  fixtures/components/Header.module.css:8:3   transition   160ms   1 use
+  fixtures/components/Toast.module.css:6:3    animation    350ms   1 use
 
 Easings  3 in use
   var(--ease-out)                    ×3
@@ -97,6 +101,25 @@ default, shared classes are the ones in files that set custom properties on `:ro
 usually your tokens or base stylesheet. If yours live elsewhere, pass `--shared "styles/kit/*.css"`.
 
 It can't tell a copy from a deliberate variant, so it reports and leaves the fixing to you.
+
+## Find where a timing comes from
+
+If five buttons use the same duration, check the shared value once. From this repository,
+build the command and pass the allowed durations in milliseconds.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+node dist/cli.js fixtures --scale 100,180,240
+```
+
+The report points to the file, line, and column for each flagged duration. The example has
+two uses of 150ms. One comes from [`--fast`](fixtures/styles/tokens.css#L4). The other
+comes from [a transition in Pricing.module.css](fixtures/components/Pricing.module.css#L23).
+The terminal shows up to ten sources. Use `--json` for the full list in `timing.straySources`.
+
+The scan follows simple aliases on `:root` and uses the first matching definition.
+It can't tell which local or conditional overrides apply in a browser.
 
 ## Options
 
