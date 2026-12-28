@@ -213,6 +213,7 @@ describe('files', () => {
         writeFileSync(join(dir, folder, 'a.css'), '.a { color: red }');
       }
       expect(findCssFiles([], dir)).toEqual(['src/a.css']);
+      expect(findCssFiles(['.', join(dir, 'dist/*.css')], dir)).toEqual(['dist/a.css', 'src/a.css']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -225,7 +226,15 @@ describe('files', () => {
       'fixtures/components/Toast.module.css',
       'fixtures/styles/tokens.css',
     ]);
-    expect(findCssFiles(['fixtures/**/*.module.css'], FIXTURES)).toHaveLength(3);
+    const root = join(FIXTURES, 'fixtures');
+    const files = findCssFiles(['fixtures'], FIXTURES);
+    expect(findCssFiles([root], FIXTURES)).toEqual(files);
+    expect(findCssFiles([join(root, '**/*.module.css')], FIXTURES)).toHaveLength(3);
+    expect(findCssFiles([
+      join(root, 'styles/tokens.css'), 'fixtures/**/Toast.module.css',
+      'fixtures/components/{Header,Pricing}*.css', './fixtures/styles/../styles/*.css',
+    ], FIXTURES)).toEqual(files);
+    expect(analyzeFiles([join(root, 'styles/tokens.css')], { cwd: root }).scorecard.files).toBe(1);
   });
 
   it('reports the fixtures the README shows', () => {

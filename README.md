@@ -5,13 +5,23 @@ twice under two names, and tells you which shared class to use instead.
 
 [Demo](https://cameronspears.github.io/css-twins/demo/) (edit the CSS and watch the report change)
 
+Install 0.1.2 from [GitHub](https://github.com/cameronspears/css-twins/releases/tag/v0.1.2).
+
 ```bash
+npm install -D https://github.com/cameronspears/css-twins/releases/download/v0.1.2/css-twins-0.1.2.tgz
 npx css-twins
 ```
 
 It scans every `.css` file under the current folder, CSS modules included, and skips
 `node_modules`, `dist`, `build`, `out`, `coverage`, `.git` and `.next`. To scan only some files,
 name them: `npx css-twins src "app/**/*.module.css"`. Quote globs so your shell leaves them alone.
+
+You can mix full paths and relative paths. When searches overlap, each file appears
+once in the report. For example, run this from the root of this repo.
+
+```bash
+npx css-twins "$PWD/fixtures" "fixtures/**/*.module.css"
+```
 
 Here is the report for the [fixtures](fixtures) in this repo:
 
@@ -170,6 +180,15 @@ produced identical reports. Repeated styles save the most work.
 
 These are medians of five runs after one warm-up on a 16 GB Mac with Node 23.10.0.
 Run `pnpm build`, then `node bench.mjs` to [time your build](bench.mjs).
+
+### Finding files
+
+Searching for 128 filenames across the same 33 folders took 78.65 ms in 0.1.1
+and 0.707 ms in 0.1.2. A single search of those folders went from 0.86 ms to 0.76 ms.
+
+These times cover finding the files, before reading any CSS. Each is the median of
+14 runs on the same Mac. [The benchmark](bench.mjs) creates its own sample folders and
+checks every result. Run it with `node bench.mjs` after building.
 
 ## Why not Stylelint
 
