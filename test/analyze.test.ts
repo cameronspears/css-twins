@@ -81,6 +81,9 @@ describe('timing', () => {
       { value: '210ms', count: 1 },
     ]);
     expect(report.timing.stray).toEqual([{ value: '210ms', count: 1 }]);
+    expect(report.timing.straySources).toEqual([
+      { file: 'a.css', line: 5, column: 16, property: 'transition', value: '210ms', count: 1 },
+    ]);
   });
 
   it('flags timings off the scale when one is given', () => {
@@ -89,6 +92,23 @@ describe('timing', () => {
     });
     expect(report.timing.stray).toEqual([{ value: '150ms', count: 2 }]);
     expect(report.scorecard.strayTimings).toBe(2);
+    expect(report.timing.straySources).toHaveLength(1);
+  });
+
+  it('traces aliases to a shared duration and keeps a matching literal separate', () => {
+    const report = analyze(css({
+      'tokens.css': `:root {
+  --quick: var(--base);
+  @media (width < 30em) { --base: 120ms; }
+  --base: .15s;
+}`,
+      'card.css': '.a { transition: color var(--quick) 80ms, opacity var(--base); animation: show 150ms }',
+    }), { scale: [200] });
+    expect(report.timing.straySources).toEqual([
+      { file: 'tokens.css', line: 4, column: 3, property: '--base', value: '150ms', count: 2 },
+      { file: 'card.css', line: 1, column: 64, property: 'animation', value: '150ms', count: 1 },
+    ]);
+    expect(formatReport(report, { scale: true })).toMatch(/tokens\.css:4:3\s+--base\s+150ms\s+2 uses/);
   });
 
   it('finds easings that are nearly the same curve, through tokens', () => {

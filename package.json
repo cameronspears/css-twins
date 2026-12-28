@@ -1,6 +1,6 @@
 {
   "name": "css-twins",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Finds near-copies in your CSS: animations that do the same thing, timings a few ms apart, buttons and cards that are almost the same.",
   "license": "MIT",
   "author": "Cameron Spears",

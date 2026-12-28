@@ -30,6 +30,13 @@ export interface ValueCount {
   count: number;
 }
 
+interface Location {
+  file: string;
+  line: number;
+  column: number;
+  property: string;
+}
+
 /** The headline counts. Every one but `files` and `animations` is better when lower. */
 export interface Scorecard {
   /** Stylesheets scanned. */
@@ -59,6 +66,8 @@ export interface Report {
     durations: ValueCount[];
     /** Off the scale when one is given, otherwise used only once. Loops of 1s or more are left out. */
     stray: ValueCount[];
+    /** Flagged uses grouped by the declaration that supplies the duration. Older reports omit this. */
+    straySources?: Array<ValueCount & Location>;
     easings: ValueCount[];
     similarEasings: Array<{ a: string; b: string; distance: number }>;
   };
@@ -199,17 +208,25 @@ const declaresTokens = (root: Root) => {
   return found;
 };
 
-/** Reads `--name: 14px` style tokens, so a literal and its token count as the same value. */
-function readTokens(roots: Root[]) {
-  const tokens: Record<string, string> = {};
-  for (const root of roots) {
+function location(file: string, decl: Declaration): Location {
+  const { line, column } = decl.source!.start!;
+  return { file, line, column, property: decl.prop };
+}
+
+const tokenName = (word: string) => word.match(/^var\((--[\w-]+)\)$/)?.[1];
+
+/** Follow aliases to the declaration that supplies the literal value. */
+function readTokens(parsed: Array<{ file: string; root: Root }>) {
+  const tokens: Record<string, { value: string; origin: Location }> = {};
+  for (const { file, root } of parsed) {
     root.walkRules(':root', (rule) => {
       if (!isBaseContext(rule)) return;
       rule.walkDecls(/^--/, (decl) => {
+        if (decl.parent !== rule) return; // Nested selectors and media rules aren't global.
         // Custom properties keep their spaces, so trim before reading.
         const value = decl.value.trim();
         if (/^([\d.]+(px|ms|s|rem|em)|var\(--[\w-]+\))$/.test(value) && !(decl.prop in tokens)) {
-          tokens[decl.prop] = value;
+          tokens[decl.prop] = { value, origin: location(file, decl) };
         }
       });
     });
@@ -217,7 +234,7 @@ function readTokens(roots: Root[]) {
   // A token can point at another token, so follow each one to its value.
   for (const name of Object.keys(tokens)) {
     for (let hops = 0; hops < 5; hops += 1) {
-      const next = tokens[name]?.match(/^var\((--[\w-]+)\)$/)?.[1];
+      const next = tokenName(tokens[name]!.value);
       if (!next || !tokens[next]) break;
       tokens[name] = tokens[next];
     }
@@ -225,8 +242,8 @@ function readTokens(roots: Root[]) {
   return tokens;
 }
 
-const resolver = (tokens: Record<string, string>) => (value: string) =>
-  value.replace(/var\((--[\w-]+)\)/g, (match, name: string) => tokens[name] ?? match);
+const resolver = (tokens: ReturnType<typeof readTokens>) => (value: string) =>
+  value.replace(/var\((--[\w-]+)\)/g, (match, name: string) => tokens[name]?.value ?? match);
 
 // Split a value once, even when it appears in hundreds of comparisons.
 function parseValue(text: string) {
@@ -408,7 +425,7 @@ const NAMED_EASINGS: Record<string, string> = {
 };
 
 function bezierOf(easing: string, easingTokens: Record<string, string>) {
-  const token = easing.match(/^var\((--[\w-]+)\)$/)?.[1];
+  const token = tokenName(easing);
   const text = NAMED_EASINGS[easing] ?? (token ? easingTokens[token] : easing) ?? '';
   const match = text.match(/cubic-bezier\(([^)]+)\)/);
   return match ? match[1]!.split(',').map(Number) : null;
@@ -437,7 +454,7 @@ function bezierOf(easing: string, easingTokens: Record<string, string>) {
  */
 export function analyze(sources: Source[], options: Options = {}): Report {
   const parsed = sources.map(({ file, css }) => ({ file, root: postcss.parse(css, { from: file }) }));
-  const tokens = readTokens(parsed.map((entry) => entry.root));
+  const tokens = readTokens(parsed);
   const easingTokens: Record<string, string> = {};
   parsed.forEach(({ root }) =>
     root.walkDecls(/^--/, (decl) => {
@@ -447,7 +464,7 @@ export function analyze(sources: Source[], options: Options = {}): Report {
   );
   const resolve = resolver(tokens);
   const isEasing = (word: string) => {
-    const token = word.match(/^var\((--[\w-]+)\)$/)?.[1];
+    const token = tokenName(word);
     return token ? token in easingTokens : EASING_VALUE.test(word);
   };
   const sharedFiles = new Set(
@@ -456,7 +473,8 @@ export function analyze(sources: Source[], options: Options = {}): Report {
       .map(({ file }) => file)
   );
 
-  const durations: string[] = [];
+  // Every reference to one token shares the same origin, including aliases.
+  const origins = new Map<string, Map<Location, number>>();
   const easings: string[] = [];
   const keyframes: Array<Member & { steps: Record<string, string> }> = [];
   const byClass = new Map<string, Record<string, string>>();
@@ -470,6 +488,7 @@ export function analyze(sources: Source[], options: Options = {}): Report {
       keyframes.push({ file, name: rule.params, steps: keyframeSteps(rule) });
     });
     root.walkDecls(/^(transition|animation)(-duration|-timing-function)?$/, (decl) => {
+      const here = location(file, decl);
       for (const part of splitTop(clean(decl.value), ',')) {
         if (/\binfinite\b/.test(part)) continue;
         let timed = false;
@@ -477,7 +496,15 @@ export function analyze(sources: Source[], options: Options = {}): Report {
           const resolved = resolve(word);
           if (/^[\d.]+m?s$/.test(resolved)) {
             // The first time in a part is its duration; a second is a delay, which is free.
-            if (!timed && toMs(resolved) > 0) durations.push(`${toMs(resolved)}ms`);
+            const ms = toMs(resolved);
+            if (!timed && ms > 0) {
+              const value = `${ms}ms`;
+              const token = tokenName(word);
+              const origin = token ? tokens[token]!.origin : here;
+              let sources = origins.get(value);
+              if (!sources) origins.set(value, (sources = new Map()));
+              sources.set(origin, (sources.get(origin) ?? 0) + 1);
+            }
             timed = true;
           } else if (isEasing(word)) easings.push(word);
         }
@@ -561,7 +588,10 @@ export function analyze(sources: Source[], options: Options = {}): Report {
     sample: members[0]!.steps,
   }));
 
-  const durationCounts = count(durations);
+  const durationCounts = [...origins].map(([value, sources]) => ({
+    value,
+    count: [...sources.values()].reduce((sum, uses) => sum + uses, 0),
+  })).sort((a, b) => b.count - a.count);
   const scale = options.scale;
   const stray = durationCounts.filter(({ value, count: uses }) => {
     const ms = Number.parseFloat(value);
@@ -593,7 +623,16 @@ export function analyze(sources: Source[], options: Options = {}): Report {
       focusRings: new Set(focus).size,
       componentCopies: extras(components),
     },
-    timing: { durations: durationCounts, stray, easings: easingCounts, similarEasings },
+    timing: {
+      durations: durationCounts,
+      stray,
+      straySources: stray.flatMap(({ value }) =>
+        [...origins.get(value)!].map(([origin, count]) => ({ ...origin, value, count }))
+      )
+        .sort((a, b) => b.count - a.count),
+      easings: easingCounts,
+      similarEasings,
+    },
     states: { press: count(press), focus: count(focus), disabled: count(disabled) },
     // The report keeps the biggest groups. The counts above cover every group.
     animations: rank(animations),
