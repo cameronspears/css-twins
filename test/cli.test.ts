@@ -100,6 +100,7 @@ describe('cli', () => {
 
   it('shows help and version', () => {
     expect(cli(['--help']).out).toContain('Examples');
-    expect(cli(['-v']).out).toBe('0.1.0');
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    expect(cli(['-v']).out).toBe(pkg.version);
   });
 });

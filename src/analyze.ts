@@ -228,6 +228,32 @@ function readTokens(roots: Root[]) {
 const resolver = (tokens: Record<string, string>) => (value: string) =>
   value.replace(/var\((--[\w-]+)\)/g, (match, name: string) => tokens[name] ?? match);
 
+// Split a value once, even when it appears in hundreds of comparisons.
+function parseValue(text: string) {
+  const numbers: number[] = [];
+  const shape = text.replace(/-?\d*\.?\d+/g, (n) => {
+    numbers.push(Number(n));
+    return '#';
+  });
+  return { text, shape, numbers };
+}
+
+type Value = ReturnType<typeof parseValue>;
+
+function valueScore(a: Value, b: Value) {
+  if (a.text === b.text) return 1;
+  if (a.shape !== b.shape || !a.numbers.length || a.numbers.length !== b.numbers.length) return 0;
+  for (let i = 0; i < a.numbers.length; i++) {
+    const value = a.numbers[i]!, other = b.numbers[i]!;
+    const largest = Math.max(Math.abs(value), Math.abs(other));
+    const diff = Math.abs(value - other);
+    // Opacity, scale and line height live under 2, where a gap of 1 is a different look.
+    const close = largest < 2 ? diff <= 0.06 : diff <= 2 || diff / largest <= 0.15;
+    if (!close) return 0;
+  }
+  return 0.85;
+}
+
 /**
  * Scores how alike two CSS values are.
  *
@@ -236,21 +262,7 @@ const resolver = (tokens: Record<string, string>) => (value: string) =>
  * @returns 1 for the same value, 0.85 for the same shape with numbers a little apart, else 0.
  */
 export function valueSimilarity(a: string, b: string) {
-  if (a === b) return 1;
-  const numbers = (text: string) => text.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
-  const shape = (text: string) => text.replace(/-?\d*\.?\d+/g, '#');
-  if (shape(a) !== shape(b)) return 0;
-  const [left, right] = [numbers(a), numbers(b)];
-  if (!left.length || left.length !== right.length) return 0;
-  const close = left.every((value, index) => {
-    const other = right[index] ?? 0;
-    const largest = Math.max(Math.abs(value), Math.abs(other));
-    const diff = Math.abs(value - other);
-    // Opacity, scale and line height live under 2, where a gap of 1 is a different look.
-    if (largest < 2) return diff <= 0.06;
-    return diff <= 2 || diff / largest <= 0.15;
-  });
-  return close ? 0.85 : 0;
+  return a === b ? 1 : valueScore(parseValue(a), parseValue(b));
 }
 
 /** How much of a shared class this rule already matches, for rules that do a bit more. */
@@ -265,6 +277,31 @@ function containment(rule: Record<string, string>, shared: Record<string, string
   );
 }
 
+function prepare(decls: Record<string, string>) {
+  const keys = Object.keys(decls);
+  const values: Record<string, Value> = Object.create(null);
+  for (const key of keys) values[key] = parseValue(decls[key]!);
+  return { keys, values };
+}
+
+type Style = ReturnType<typeof prepare>;
+
+function score(a: Style, b: Style, threshold = 0) {
+  let total = 0, count = b.keys.length, possible = a.keys.length;
+  for (const key of a.keys) {
+    const other = b.values[key];
+    if (!other) count++;
+    const value = other ? valueScore(a.values[key]!, other) : 0;
+    if (!value) {
+      // Even perfect matches on the remaining properties might fall short.
+      possible--;
+      if (possible / count < threshold) return 0;
+    }
+    total += value;
+  }
+  return count ? total / count : 0;
+}
+
 /**
  * Scores how alike two sets of declarations are: the average `valueSimilarity` over every
  * property either side sets, so a property only one side has counts as a miss.
@@ -274,39 +311,58 @@ function containment(rule: Record<string, string>, shared: Record<string, string
  * @returns A score from 0 to 1.
  */
 export function similarity(a: Record<string, string>, b: Record<string, string>) {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  if (!keys.size) return 0;
-  let total = 0;
-  for (const key of keys) {
-    if (key in a && key in b) total += valueSimilarity(a[key]!, b[key]!);
-  }
-  return total / keys.size;
+  return score(prepare(a), prepare(b));
 }
 
-/** Takes the item with the most lookalikes and its lookalikes as a group, then repeats. */
-function group<T>(items: T[], score: (a: T, b: T) => number, threshold: number) {
-  const left = new Set(items.map((_, index) => index));
-  const neighbours = items.map((item, index) =>
-    items.flatMap((other, otherIndex) =>
-      otherIndex !== index && score(item, other) >= threshold ? [otherIndex] : []
-    )
-  );
+// Each distinct style competes once, with a vote for each of its copies.
+// Keep counts instead of a list of every matching pair, which can take quadratic space.
+function group<T>(items: T[], declarationsOf: (item: T) => Record<string, string>, threshold: number) {
   const groups: Array<{ members: T[]; similarity: number }> = [];
-  for (;;) {
-    let best = -1;
-    let count = 0;
-    for (const index of left) {
-      const size = neighbours[index]!.filter((other) => left.has(other)).length;
-      if (size > count) [best, count] = [index, size];
+  if (items.length < 2) return groups;
+  type Candidate = Style & { first: number; copies: number; matches: number };
+  const unique = new Map<string, Candidate>();
+  const styles = items.map((item, first) => {
+    const decls = declarationsOf(item), key = JSON.stringify(decls);
+    let style = unique.get(key);
+    if (!style) {
+      style = { ...prepare(decls), first, copies: 0, matches: 0 };
+      unique.set(key, style);
     }
-    if (best < 0) return groups;
-    const others = neighbours[best]!.filter((other) => left.has(other));
-    const scores = others.map((other) => score(items[best]!, items[other]!));
-    groups.push({
-      members: [best, ...others].map((index) => items[index]!),
-      similarity: scores.reduce((sum, value) => sum + value, 0) / scores.length,
-    });
-    [best, ...others].forEach((index) => left.delete(index));
+    style.copies++;
+    return style;
+  });
+
+  const left = new Set(unique.values());
+  for (const a of left) {
+    for (const b of left) if (score(a, b, threshold) >= threshold) a.matches += b.copies;
+  }
+  for (;;) {
+    // The first style wins ties. The count includes itself.
+    let best: Candidate | undefined;
+    for (const a of left) if (a.matches > (best?.matches ?? 1)) best = a;
+    if (!best) return groups;
+
+    const taken = new Map<Candidate, number>();
+    for (const b of left) {
+      const value = score(best, b, threshold);
+      if (value >= threshold) {
+        taken.set(b, value);
+        left.delete(b);
+      }
+    }
+    for (const a of left) {
+      for (const b of taken.keys()) if (score(a, b, threshold) >= threshold) a.matches -= b.copies;
+    }
+
+    const members = [items[best.first]!];
+    let total = 0;
+    for (let i = 0; i < items.length; i++) {
+      const value = taken.get(styles[i]!);
+      if (value === undefined || i === best.first) continue;
+      total += value;
+      members.push(items[i]!);
+    }
+    groups.push({ members, similarity: total / (members.length - 1) });
   }
 }
 
@@ -403,6 +459,7 @@ export function analyze(sources: Source[], options: Options = {}): Report {
   const durations: string[] = [];
   const easings: string[] = [];
   const keyframes: Array<Member & { steps: Record<string, string> }> = [];
+  const byClass = new Map<string, Record<string, string>>();
   const rules: Array<Member & { decls: Record<string, string> }> = [];
   const press: string[] = [];
   const focus: string[] = [];
@@ -444,9 +501,14 @@ export function analyze(sources: Source[], options: Options = {}): Report {
             .map(([prop, value]) => [prop, resolve(value)])
         );
         if (!Object.keys(visual).length) continue;
-        const earlier = rules.find((entry) => entry.file === file && entry.name === match[1]);
-        if (earlier) Object.assign(earlier.decls, visual);
-        else rules.push({ file, name: match[1]!, decls: visual });
+        const name = match[1]!;
+        const key = `${file}:${name}`; // Plain class names cannot contain a colon.
+        const earlier = byClass.get(key);
+        if (earlier) Object.assign(earlier, visual);
+        else {
+          byClass.set(key, visual);
+          rules.push({ file, name, decls: visual });
+        }
       }
     });
   }
@@ -465,7 +527,7 @@ export function analyze(sources: Source[], options: Options = {}): Report {
     const shared = rules.filter((rule) => isShared(rule) && sharedName.test(rule.name));
     return group(
       candidates.filter((rule) => !isShared(rule)),
-      (a, b) => similarity(a.decls, b.decls),
+      (rule) => rule.decls,
       options.threshold ?? spec.threshold ?? DEFAULT_THRESHOLD
     ).map(({ members, similarity: alike }): Cluster => {
       const first = members[0]!;
@@ -490,7 +552,7 @@ export function analyze(sources: Source[], options: Options = {}): Report {
 
   const animations = group(
     keyframes,
-    (a, b) => similarity(a.steps, b.steps),
+    (frame) => frame.steps,
     options.threshold ?? DEFAULT_THRESHOLD
   ).map(({ members, similarity: alike }) => ({
     family: 'Animation',
