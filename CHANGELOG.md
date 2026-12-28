@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+Repeated styles now share comparisons. Copies still count when choosing
+the closest match. See the [scan times and test cases](README.md#scan-time).
+
 ## 0.1.0 (2026-11-24)
 
 First release.
@@ -9,6 +14,6 @@ First release.
 - Points each group at the shared class it could become. Shared files are the ones with `:root` tokens, or whatever `--shared` names.
 - `--json`, `--threshold`, `--scale`, `--shared`, `--config` and `css-twins.config.json`.
 - `--fail-on` and `--baseline` for CI, with exit codes 0, 1 and 2.
-- Colour in a terminal, off with `NO_COLOR` or `--no-color`, on with `FORCE_COLOR`.
+- Color in a terminal, off with `NO_COLOR` or `--no-color`, on with `FORCE_COLOR`.
 - Library: `analyze`, `analyzeFiles`, `formatReport`, `compare` and friends, with types and docs.
 - A browser playground in `demo/`.

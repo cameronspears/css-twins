@@ -97,7 +97,7 @@ It can't tell a copy from a deliberate variant, so it reports and leaves the fix
 - `--shared <glob>`: files that hold your shared classes. Repeat it for more.
 - `--json`: print the full report as JSON.
 - `--config <file>` (default `css-twins.config.json`): read options from a file. Flags win over it.
-- `--no-color`: plain text. Colour is also off when the output isn't a terminal or `NO_COLOR` is
+- `--no-color`: plain text. Color is also off when the output isn't a terminal or `NO_COLOR` is
   set, and `FORCE_COLOR=1` turns it on.
 
 The config file takes the same options, plus `families` to replace the built-in component kinds:
@@ -148,7 +148,7 @@ typed and documented in your editor.
 ## How alike is alike
 
 Each plain class rule is boiled down to the properties that shape how it looks: size, padding,
-colour, type, border, radius, shadow and gap. Tokens on `:root` are filled in, so `var(--radius)`
+color, type, border, radius, shadow and gap. Tokens on `:root` are filled in, so `var(--radius)`
 and `10px` are the same value.
 
 Two values score 1 if they match, and 0.85 if they have the same shape with numbers a little apart
@@ -161,6 +161,15 @@ is suggested if it scores 0.7 or more against the group.
 It only reads CSS. Styles in JavaScript, Tailwind classes and inline styles aren't seen, and rules
 inside media queries or with selectors like `.card > .title` are skipped. Run your Sass or Less
 build first and point it at the output.
+
+## Scan time
+
+A scan of 1,500 buttons with 60 distinct styles took 1,675 ms in 0.1.0 and 9.4 ms in 0.1.1.
+With 600 distinct cards, the same versions took 393 ms and 18.3 ms. For each scan, both versions
+produced identical reports. Repeated styles save the most work.
+
+These are medians of five runs after one warm-up on a 16 GB Mac with Node 23.10.0.
+Run `pnpm build`, then `node bench.mjs` to [time your build](bench.mjs).
 
 ## Why not Stylelint
 

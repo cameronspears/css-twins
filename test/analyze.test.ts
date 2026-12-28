@@ -121,6 +121,17 @@ describe('components', () => {
     expect(group!.use).toMatchObject({ file: 'shared.css', name: 'btn' });
   });
 
+  it('counts each copy when picking a group and keeps the others in source order', () => {
+    const rules = [10, 12, 16, 14, 16, 16].map((h, i) =>
+      `.btn${i} { height: ${h}px; background: navy; color: white }`
+    );
+    const report = analyze(css({ 'a.css': rules.join('\n') }), { threshold: 0.9 });
+    // At 14px the group includes the 12px button and all three 16px buttons.
+    expect(report.components[0]!.members.map((m) => m.name)).toEqual(['btn3', 'btn1', 'btn2', 'btn4', 'btn5']);
+    expect(report.components[0]!.similarity).toBe(0.95);
+    expect(report.scorecard.componentCopies).toBe(4);
+  });
+
   it('reads padding as block and inline, and min-height as height', () => {
     const report = analyze(
       css({
