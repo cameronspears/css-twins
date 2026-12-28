@@ -5,10 +5,10 @@ twice under two names, and tells you which shared class to use instead.
 
 [Demo](https://cameronspears.github.io/css-twins/demo/) (edit the CSS and watch the report change)
 
-Install 0.2.0 from [GitHub](https://github.com/cameronspears/css-twins/releases/tag/v0.2.0).
+Install [css-twins from npm](https://www.npmjs.com/package/css-twins).
 
 ```bash
-npm install -D https://github.com/cameronspears/css-twins/releases/download/v0.2.0/css-twins-0.2.0.tgz
+npm install -D css-twins
 npx css-twins
 ```
 
