@@ -1,5 +1,11 @@
 # Changelog
 
+## December 28, 2026
+
+I retired css-twins and closed the hosted demo. Version 0.2.0 was the final
+release. Existing installs need no changes. See the [install instructions](README.md#install)
+if you need another copy.
+
 ## 0.2.0
 
 See [where each flagged timing comes from](README.md#find-where-a-timing-comes-from).
