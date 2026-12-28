@@ -88,6 +88,16 @@
         border: 1px solid var(--rule);
         cursor: pointer;
       }
+      #report {
+        overflow-wrap: anywhere;
+      }
+      #report button {
+        max-width: 100%;
+        padding: 4px 0;
+        border: 0;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
       .panes {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -135,8 +145,8 @@
           go from 98% to 100% alike.
         </li>
         <li>
-          Change <code>160ms</code> to <code>150ms</code> in <code>.ctaButton</code>. The stray
-          timing goes away.
+          Under <strong>Timings</strong>, click the file name next to <code>160ms</code>.
+          Type <code>150ms</code> to clear the warning.
         </li>
         <li>
           Drag the slider to 95%. The cards are only 94% alike, so they drop out of the report.
