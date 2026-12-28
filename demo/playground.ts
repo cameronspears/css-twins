@@ -207,10 +207,14 @@ output.addEventListener('click', (event) => {
     parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) === parseFloat(button.value)
   );
   if (duration) at += duration.index;
-  editor.focus();
+  editor.focus({ preventScroll: true });
   editor.setSelectionRange(at, at + (duration?.[0] ?? declaration).length);
   const row = text.slice(0, at).split('\n').length - 1;
-  editor.scrollTop = row * parseFloat(getComputedStyle(editor).lineHeight) - editor.clientHeight / 2;
+  // The editor and the page scroll independently. Keep the selection visible in both.
+  const style = getComputedStyle(editor);
+  const middle = parseFloat(style.paddingTop) + (row + 0.5) * parseFloat(style.lineHeight);
+  editor.scrollTop = middle - editor.clientHeight / 2;
+  window.scrollBy(0, editor.getBoundingClientRect().top + middle - editor.scrollTop - window.innerHeight / 2);
 });
 threshold.addEventListener('input', update);
 reset.addEventListener('click', () => {

@@ -29,7 +29,8 @@ jobs:
       - name: Gather the playground
         run: |
           mkdir -p site/demo
-          cp demo/index.html demo/playground.js site/demo/
+          cp demo/playground.js site/demo/
+          sed "s|[.]/playground[.]js|./playground.js?v=$GITHUB_SHA|" demo/index.html > site/demo/index.html
           echo '<meta http-equiv="refresh" content="0; url=demo/">' > site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
