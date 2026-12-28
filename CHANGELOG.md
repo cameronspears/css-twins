@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+Use a full path to a file or folder, or include wildcards in the path. When searches
+overlap, css-twins reads each folder once. See the [timings](README.md#finding-files) and
+[path checks](test/analyze.test.ts).
+
 ## 0.1.1
 
 Repeated styles now share comparisons. Copies still count when choosing
